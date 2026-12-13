@@ -451,6 +451,7 @@ class PrecipitationTotalStoredData(ExtraStoredData):
     total: float
     last_daily: float | None
     period: str | None
+    last_date: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """Return a dict representation of the data."""
@@ -464,6 +465,7 @@ class PrecipitationTotalStoredData(ExtraStoredData):
                 total=float(data["total"]),
                 last_daily=_as_float(data["last_daily"]),
                 period=data["period"],
+                last_date=data.get("last_date"),
             )
         except KeyError, TypeError, ValueError:
             return None
@@ -489,6 +491,7 @@ class AwekasPrecipitationTotalSensor(AwekasEntity, RestoreEntity, SensorEntity):
         self.entity_description = description
         self._total: float | None = None
         self._last_daily: float | None = None
+        self._last_date: str | None = None
         self._period: str | None = None
         active = sensor_active(coordinator, "precipitation")
         if active is False or (
@@ -505,6 +508,7 @@ class AwekasPrecipitationTotalSensor(AwekasEntity, RestoreEntity, SensorEntity):
         ):
             self._total = stored.total
             self._last_daily = stored.last_daily
+            self._last_date = stored.last_date
             self._period = stored.period
         elif (state := await self.async_get_last_state()) and (
             total := _as_float(state.state)
@@ -530,24 +534,27 @@ class AwekasPrecipitationTotalSensor(AwekasEntity, RestoreEntity, SensorEntity):
         if daily is None:
             return
 
-        period = self.entity_description.period_fn(self.coordinator.station_time())
-        if self._total is None:
-            # First start: include what already fell today
+        station_time = self.coordinator.station_time()
+        sample_date = station_time.date().isoformat()
+        period = self.entity_description.period_fn(station_time)
+        if self._total is None or period != self._period:
+            # First start or new period: include what already fell today.
             self._total = daily
         else:
-            if period != self._period:
-                self._total = 0.0
-            if self._last_daily is None:
+            if self._last_date is not None and sample_date != self._last_date:
+                increase = daily
+            elif self._last_daily is None:
                 increase = 0.0
             elif daily >= self._last_daily:
                 increase = daily - self._last_daily
             else:
-                # The daily value was reset at midnight
+                # Preserve the numeric reset fallback, including old restore data.
                 increase = daily
             self._total = round(self._total + increase, 2)
 
         self._period = period
         self._last_daily = daily
+        self._last_date = sample_date
 
     @callback
     def async_set_total(self, value: float) -> None:
@@ -557,9 +564,9 @@ class AwekasPrecipitationTotalSensor(AwekasEntity, RestoreEntity, SensorEntity):
         before is not added again.
         """
         self._total = round(value, 2)
-        self._period = self.entity_description.period_fn(
-            self.coordinator.station_time()
-        )
+        station_time = self.coordinator.station_time()
+        self._period = self.entity_description.period_fn(station_time)
+        self._last_date = station_time.date().isoformat()
         self._last_daily = _as_float(PRECIPITATION_TODAY(self.coordinator.data))
         self.async_write_ha_state()
 
@@ -574,5 +581,8 @@ class AwekasPrecipitationTotalSensor(AwekasEntity, RestoreEntity, SensorEntity):
         if self._total is None:
             return None
         return PrecipitationTotalStoredData(
-            total=self._total, last_daily=self._last_daily, period=self._period
+            total=self._total,
+            last_daily=self._last_daily,
+            period=self._period,
+            last_date=self._last_date,
         )

@@ -224,6 +224,99 @@ async def test_precipitation_totals(
     assert hass.states.get(yearly).state == "4.5"
 
 
+@pytest.mark.parametrize(
+    ("before", "after", "daily", "month", "year"),
+    [
+        ((2026, 12, 14), (2026, 12, 15), 0.2, "0.4", "0.4"),
+        ((2026, 11, 30), (2026, 12, 1), 0.6, "0.6", "0.8"),
+        ((2026, 12, 31), (2027, 1, 1), 0.6, "0.6", "0.6"),
+    ],
+)
+async def test_precipitation_midnight_without_drop(
+    hass: HomeAssistant,
+    mock_awekas_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    awekas_data: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    before: tuple[int, int, int],
+    after: tuple[int, int, int],
+    daily: float,
+    month: str,
+    year: str,
+) -> None:
+    """Use the station's measurement date even when the daily count rises."""
+
+    def sample(value: float, when: datetime) -> dict[str, Any]:
+        data = _with_daily_precipitation(awekas_data, value)
+        data["current"]["datatimestamp"] = when.timestamp()
+        return data
+
+    before_midnight = _local(*before, 23, 55)
+    after_midnight = _local(*after, 0, 20)
+    freezer.move_to(before_midnight)
+    mock_awekas_client.async_get_current.return_value = sample(0.2, before_midnight)
+    await setup_integration(hass, mock_config_entry)
+    monthly = get_entity_id(hass, mock_config_entry, "sensor", "precipitation_monthly")
+    yearly = get_entity_id(hass, mock_config_entry, "sensor", "precipitation_yearly")
+
+    # A poll after midnight with yesterday's sample must not roll over yet.
+    await _update(
+        hass, freezer, mock_awekas_client, sample(0.2, before_midnight), after_midnight
+    )
+    assert hass.states.get(monthly).state == "0.2"
+    assert hass.states.get(yearly).state == "0.2"
+
+    for offset in (3, 6):
+        await _update(
+            hass,
+            freezer,
+            mock_awekas_client,
+            sample(daily, after_midnight),
+            after_midnight + timedelta(minutes=offset),
+        )
+        assert hass.states.get(monthly).state == month
+        assert hass.states.get(yearly).state == year
+
+
+async def test_precipitation_restores_sample_date(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_awekas_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    awekas_data: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Count the full first sample after restarting across a station midnight."""
+    freezer.move_to(_local(2026, 12, 15, 0, 20))
+    mock_awekas_client.async_get_current.return_value = _with_daily_precipitation(
+        awekas_data, 0.6
+    )
+    mock_config_entry.add_to_hass(hass)
+    entity_registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{mock_config_entry.entry_id}_precipitation_monthly",
+        config_entry=mock_config_entry,
+        suggested_object_id="precipitation_month",
+    )
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State("sensor.precipitation_month", "10.0"),
+                {
+                    "total": 10.0,
+                    "last_daily": 0.2,
+                    "period": "2026-12",
+                    "last_date": "2026-12-14",
+                },
+            )
+        ],
+    )
+    await setup_integration(hass, mock_config_entry)
+    assert hass.states.get("sensor.precipitation_month").state == "10.6"
+
+
 async def test_precipitation_total_restore(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
