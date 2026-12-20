@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 – 2026-12-20
+
+Neues Icon und Logo im cb-labs-Design mit Sonne und mintfarbenem Regentropfen. Funktionen und Einstellungen bleiben unverändert. Es ist keine Neukonfiguration erforderlich.
+
 ## 1.3.0 – 2026-11-01
 
 Große Überarbeitung: Die Integration nutzt jetzt die komplette AWEKAS-API (Version 2.1), korrigiert mehrere Fehler bei Einheiten und Zählern und kommt mit Tests.
