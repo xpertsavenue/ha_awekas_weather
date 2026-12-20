@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>AWEKAS Weather Station</title>
+  <rect width="256" height="256" rx="48" fill="#1C2333"/>
+  <path fill="#FAF6EE" d="M128 25 233 228H147C184 206 157 160 128 122 99 160 72 206 109 228H23Z"/>
+  <path fill="#2FB39A" d="M128 132C144 154 159 176 159 195A31 32 0 0 1 97 195C97 176 112 154 128 132Z"/>
+  <defs>
+    <path id="rays" d="M81 50v8m0 54v8M46 85h8m54 0h8M56 60l6 6m38 38 6 6M56 110l6-6m38-38 6-6"/>
+  </defs>
+  <g stroke-linecap="round" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <circle cx="81" cy="85" r="28" fill="#1C2333"/>
+    <use xlink:href="#rays" stroke="#1C2333" stroke-width="17"/>
+    <circle cx="81" cy="85" r="22" fill="#FFC53D"/>
+    <use xlink:href="#rays" stroke="#FFC53D" stroke-width="7"/>
+  </g>
+</svg>
